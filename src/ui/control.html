@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Laugh Mall 防护 v1.0</title>
+<style>
+  :root {
+    --bg: #0f1420;
+    --panel: #171d2c;
+    --line: #26304a;
+    --text: #e6ecff;
+    --muted: #8e9bbd;
+    --ok: #3ddc97;
+    --warn: #ffb020;
+    --bad: #ff5b6e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 22px;
+    background: radial-gradient(1200px 600px at 20% -10%, #1b2440 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 14px;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  h1 { margin: 0; font-size: 20px; letter-spacing: 1px; }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button {
+    font-family: inherit;
+    font-size: 14px;
+    padding: 9px 18px;
+    border-radius: 9px;
+    border: 1px solid #33405e;
+    background: #1e2740;
+    color: var(--text);
+    cursor: pointer;
+    transition: .15s;
+  }
+  button:hover { background: #26314e; }
+  button.primary { background: #2a4bd8; border-color: #2a4bd8; }
+  button.primary:hover { background: #3559ee; }
+  button.danger { background: #5a1f2b; border-color: #7a2939; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .path {
+    font-size: 12px;
+    color: #a9b8e0;
+    word-break: break-all;
+    background: #111725;
+    border: 1px dashed #2b3552;
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-top: 10px;
+  }
+  .status {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    font-size: 14px;
+  }
+  .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--muted);
+    box-shadow: 0 0 10px currentColor;
+  }
+  .dot.safe, .dot.running { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .dot.bad { background: var(--bad); }
+  .hint { color: var(--muted); font-size: 12px; line-height: 1.7; }
+  .log {
+    flex: 1;
+    overflow-y: auto;
+    font-size: 12px;
+    line-height: 1.8;
+    color: #a9b8e0;
+    font-family: Consolas, "Microsoft YaHei", monospace;
+  }
+  .log div { border-bottom: 1px dashed #1e2740; padding: 3px 0; }
+  .tag { color: #6f7ea6; margin-right: 8px; }
+  .fill { flex: 1; }
+</style>
+</head>
+<body>
+  <div>
+    <h1>Laugh Mall 防护 <span style="color:#5f7bd6;font-size:14px;">v1.0</span></h1>
+    <div class="sub">只盯 hosts 里的 127.0.0.1&nbsp;&nbsp;mall 这一行；基准只在内存，不写任何备份文件。</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <button id="btnPick">浏览文件</button>
+      <button id="btnStart" class="primary">开始监控</button>
+      <button id="btnStop" class="danger">停止监控</button>
+      <div class="fill"></div>
+      <span class="hint">扫描间隔 3 秒 / 弹窗倒计时 10 秒</span>
+    </div>
+    <div class="path" id="path">目标文件：C:\Windows\System32\drivers\etc\hosts</div>
+  </div>
+
+  <div class="card">
+    <div class="status">
+      <span class="dot" id="dot"></span>
+      <span id="statusText">未开始监控</span>
+    </div>
+    <div class="hint" style="margin-top:10px;">
+      判定规则：这一行恰好是 IP + mall → 合规不动；mall 前后多出任何域名 → 弹窗告警；找不到这一行 → 不处理。
+    </div>
+  </div>
+
+  <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:120px;">
+    <div class="hint" style="margin-bottom:6px;">事件</div>
+    <div class="log" id="log"></div>
+  </div>
+
+<script>
+  const api = window.laughMall;
+  const pathEl = document.getElementById('path');
+  const statusText = document.getElementById('statusText');
+  const dot = document.getElementById('dot');
+  const logEl = document.getElementById('log');
+
+  function stamp(ts) {
+    const d = ts ? new Date(ts) : new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+
+  function appendLog(text) {
+    const line = document.createElement('div');
+    line.innerHTML = '<span class="tag">' + stamp() + '</span>' + text;
+    logEl.prepend(line);
+    while (logEl.childNodes.length > 200) logEl.removeChild(logEl.lastChild);
+  }
+
+  function dotClass(state) {
+    if (state === 'safe' || state === 'running' || state === 'intercepted') return 'safe';
+    if (state === 'error') return 'bad';
+    if (state === 'alert' || state === 'skipped' || state === 'missing') return 'warn';
+    return '';
+  }
+
+  function render(snap) {
+    if (!snap) return;
+    if (snap.targetPath) pathEl.textContent = '目标文件：' + snap.targetPath;
+    const s = snap.lastStatus || {};
+    statusText.textContent = s.message || '未开始监控';
+    dot.className = 'dot ' + dotClass(s.state);
+  }
+
+  api.getState().then(render);
+
+  api.onStatus((payload) => {
+    statusText.textContent = payload.message;
+    dot.className = 'dot ' + dotClass(payload.state);
+    appendLog(payload.message);
+  });
+
+  document.getElementById('btnPick').addEventListener('click', async () => {
+    const snap = await api.selectFile();
+    render(snap);
+  });
+
+  document.getElementById('btnStart').addEventListener('click', async () => {
+    const snap = await api.start();
+    render(snap);
+  });
+
+  document.getElementById('btnStop').addEventListener('click', async () => {
+    const snap = await api.stop();
+    render(snap);
+  });
+
+  appendLog('程序已启动，基准内容只保存在内存中。');
+</script>
+</body>
+</html>

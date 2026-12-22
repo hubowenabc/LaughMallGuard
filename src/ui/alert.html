@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Laugh Mall 防护告警</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    height: 100vh;
+    padding: 20px 22px;
+    background: radial-gradient(600px 300px at 30% -20%, #3a1b26 0%, #22121a 60%);
+    color: #ffe9ee;
+    font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .head { display: flex; align-items: center; gap: 10px; }
+  .icon {
+    width: 26px; height: 26px; border-radius: 8px;
+    background: #ff5b6e; color: #2a0d14;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700;
+  }
+  h1 { margin: 0; font-size: 16px; letter-spacing: .5px; }
+  .msg { font-size: 15px; line-height: 1.7; }
+  .msg b { color: #ff9aa8; }
+  .line {
+    font-family: Consolas, monospace;
+    font-size: 12px;
+    color: #ffc9d3;
+    background: #1b0d13;
+    border: 1px dashed #5a2431;
+    border-radius: 8px;
+    padding: 7px 9px;
+    word-break: break-all;
+  }
+  .bar {
+    height: 6px;
+    border-radius: 99px;
+    background: #3a1c26;
+    overflow: hidden;
+  }
+  .bar > i {
+    display: block;
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #ff9a5b, #ff5b6e);
+    transition: width .95s linear;
+  }
+  .foot { display: flex; align-items: center; gap: 12px; margin-top: auto; }
+  .count { color: #ffb3c0; font-size: 13px; }
+  .count b { font-size: 18px; color: #fff; }
+  button {
+    font-family: inherit;
+    font-size: 14px;
+    padding: 9px 22px;
+    border-radius: 9px;
+    border: 1px solid #6a2b39;
+    background: #3a1a24;
+    color: #ffe9ee;
+    cursor: pointer;
+  }
+  button:hover { background: #4b2130; }
+  button.primary { background: #c8233c; border-color: #c8233c; }
+  button.primary:hover { background: #e02a45; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div class="icon">!</div>
+    <h1>Laugh Mall 防护告警</h1>
+  </div>
+
+  <div class="msg">检测到未知附加域名<b>疑似可疑勒索病毒</b>，是否拦截？</div>
+  <div class="line" id="offendingLine">127.0.0.1&nbsp;&nbsp;mall</div>
+
+  <div class="bar"><i id="bar"></i></div>
+
+  <div class="foot">
+    <span class="count">倒计时 <b id="count">10</b> 秒后自动拦截</span>
+    <span style="flex:1"></span>
+    <button id="btnNo">否</button>
+    <button id="btnYes" class="primary">是</button>
+  </div>
+
+<script>
+  const api = window.laughMall;
+  const countEl = document.getElementById('count');
+  const barEl = document.getElementById('bar');
+  const lineEl = document.getElementById('offendingLine');
+
+  function paint(remaining, total) {
+    countEl.textContent = String(Math.max(remaining, 0));
+    const ratio = Math.max(remaining, 0) / total;
+    barEl.style.width = (ratio * 100).toFixed(2) + '%';
+  }
+
+  api.onAlertShow((payload) => {
+    const total = payload.remainingSec || 10;
+    if (payload.offendingLine) {
+      lineEl.textContent = payload.offendingLine.trim();
+    }
+    paint(total, total);
+  });
+
+  api.onAlertTick((payload) => {
+    paint(payload.remainingSec, 10);
+  });
+
+  document.getElementById('btnYes').addEventListener('click', () => api.decide('yes'));
+  document.getElementById('btnNo').addEventListener('click', () => api.decide('no'));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') api.decide('no');
+    if (e.key === 'Enter') api.decide('yes');
+  });
+</script>
+</body>
+</html>

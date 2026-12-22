@@ -1,0 +1,34 @@
+{
+  "name": "laughmallguard",
+  "version": "1.0.0",
+  "description": "Laugh Mall 防护 v1.0 —— hosts 中 mall 那一行的自动防御工具（基准只存内存、不写备份文件）",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "author": "hubowenabc",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.hubowenabc.laughmallguard",
+    "productName": "Laugh Mall 防护",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "requestedExecutionLevel": "highestAvailable"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}
